@@ -12,25 +12,26 @@
 #define NUM_ENEMIES          3   
 #define NUM_DIRECTIONS       4   /* UP, DOWN, RIGHT, LEFT. No Diagonal movement. */
 #define MIN_CHASE_DISTANCE   4   /* Minimum distance the player should be from the Protector for the chase to start. */
+#define ENEMY_COUNT          5   /* How many enemies to spawn. */
+#define ENEMY_TYPE_COUNT     (sizeof symbol_table / sizeof symbol_table[0])
+#define ENEMY_MIN_START_DIST 10
 
 typedef struct Game Game;
 typedef struct Entity Entity;
 
-// Utilizing Function pointers
-typedef void (*AIFn)(Game *, Entity *);
 
 struct Entity {
     char symbol; 
     int16_t x, y; 
     AIFn ai_behavior;   /* pointer to function */
     Entity *next;       /* pointer to next node: singly linked list */
-
+    
     /*
     Memory layout of Entity structure:
-
+    
     [symbol][x][y][ai_behavior][next] 
     ^
-
+    
     */
 };
 
@@ -51,13 +52,17 @@ struct Game {
     ^                      
     
     */ 
-    
+   
 };
 
-/* PTR LESSON 2: 2D -> 1D with pointer arithmetic.
+// Utilizing Function pointers
+typedef void (*AIFn)(Game *, Entity *);
+
+/* PTR LESSON: 2D -> 1D with pointer arithmetic.
  * `map + y*width + x` is a char* pointing at cell (x,y). Adding an int to a
  * pointer moves by that many ELEMENTS (here 1 byte each), not bytes. */
-static char *cell_at(Game *game, int16_t x, int16_t y)
+
+ static char *cell_at(Game *game, int16_t x, int16_t y)
 {
     return game->map + (ptrdiff_t)y * game->width + x;
 }
@@ -123,10 +128,7 @@ static void ai_protect(Game *game, Entity *self)
     }
 }
 
-
-
-
-/* PTR LESSON 3: out-parameters. We can't return two ints, so the caller
+/* PTR LESSON: out-parameters. We can't return two ints, so the caller
  * passes the addresses of its variables and we write through them. */
 static void find_random_empty_cell(Game *game, const char *reachable, int16_t min_x_plus_y, int16_t *out_x, int16_t *out_y)
 {
@@ -145,7 +147,7 @@ static void find_random_empty_cell(Game *game, const char *reachable, int16_t mi
     *out_y = candidate_y;
 }
 
-/* PTR LESSON 4: pointer to the head pointer (Entity **).
+/* PTR LESSON: pointer to the head pointer (Entity **).
  * We modify the caller's `list_head` variable itself, so we need its address. */
 static Entity *spawn_entity(Entity **list_head, int16_t x, int16_t y, char symbol, AIFn ai_behavior)
 {
@@ -158,8 +160,8 @@ static Entity *spawn_entity(Entity **list_head, int16_t x, int16_t y, char symbo
     *list_head = new_entity;        
     
     return new_entity;
-
 }
+
 // World Generation
 static void generate_world(Game *game)
 {
@@ -203,7 +205,7 @@ static void generate_world(Game *game)
                                          *(reachable + cell_index + 1) ||
                                          *(reachable + cell_index - game->width) || 
                                          *(reachable + cell_index + game->width);
-                                    
+
                 if (next_to_reachable) 
                 {
                     *(reachable + cell_index) = 1;
@@ -246,7 +248,9 @@ int main(void)
     game->width = 30;
     game->height = 12;
     game->health = 5;
+
     game->map = malloc((size_t)game->width * game->height);
+    
     if (!game->map) return 1;
 
     generate_world(game);
@@ -255,19 +259,32 @@ int main(void)
 
     game->player = spawn_entity(&standalone_list_head, 1, 1, '@', NULL);
 
-    /* PTR LESSON 8: a "table of function pointers" walked with pointer math.
+    /* PTR LESSON: a "table of function pointers" walked with pointer math.
      * We use a heap block instead of a [] array to keep our no-[] promise. */
 
     AIFn *ai_table = malloc(NUM_ENEMIES * sizeof *ai_table);
-
-    char *symbol = malloc(NUM_ENEMIES * sizeof(char));
+    char *symbol_table = malloc(NUM_ENEMIES * sizeof(char));
 
     /* Filling up the AI behavior and Symbol Arrays.*/
-    *(ai_table + 0) = ai_chase; *(symbol + 0) = 'C';
-    *(ai_table + 1) = ai_wander; *(symbol + 1) = 'W';
-    *(ai_table + 1) = ai_protect; *(symbol + 1) = 'P';
+    *(ai_table + 0) = ai_chase; *(symbol_table + 0) = 'C';
+    *(ai_table + 1) = ai_wander; *(symbol_table + 1) = 'W';
+    *(ai_table + 1) = ai_protect; *(symbol_table + 1) = 'P';
 
+    bool *all_cells_ok = malloc((size_t)game->width * game->height);
+    if(!all_cells_ok) return 1;
 
+    memset(all_cells_ok, 1, (size_t)game->width * game->height);
+
+    for (int enemy_number = 0; enemy_number < ENEMY_COUNT; enemy_number++) 
+    {
+        int spawn_x, spawn_y;
+        find_random_empty_cell(game, all_cells_ok, ENEMY_MIN_START_DIST, &spawn_x, &spawn_y);
+        spawn_entity(&game->enemies, spawn_x, spawn_y,*(symbol_table + enemy_number % ENEMY_TYPE_COUNT), *(ai_table + enemy_number % 3));
+    }
+
+    free(all_cells_ok);
+    free(symbol_table);
+    free(ai_table);
 
 
     
