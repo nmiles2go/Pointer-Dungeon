@@ -15,6 +15,7 @@
 #define ENEMY_COUNT          5   /* How many enemies to spawn. */
 #define ENEMY_TYPE_COUNT     (sizeof symbol_table / sizeof symbol_table[0])
 #define ENEMY_MIN_START_DIST 10
+#define INPUT_LINE_SIZE      32
 
 typedef struct Game Game;
 typedef struct Entity Entity;
@@ -229,6 +230,69 @@ static void generate_world(Game *game)
 
 }
 
+static void render(Game *game)
+{
+    size_t cell_count = (size_t)game->width * game->height;
+    char *frame_buffer = malloc(cell_count);
+    
+    if (!frame_buffer) exit(1);
+    
+    memcpy(frame_buffer, game->map, cell_count);
+
+    for (Entity *enemy = game->enemies; enemy; enemy = enemy->next)
+    {
+        *(frame_buffer + (ptrdiff_t)enemy->y * game->width + enemy->x) = enemy->symbol;
+    }
+
+    printf("\nHP:%d  Gems left:%d  Turn:%d\n", game->health, game->gems_remaining, game->turn_count);
+
+    for (const char *row_start = frame_buffer, *buffer_end = frame_buffer + cell_count; row_start < buffer_end; row_start += game->width) 
+    {
+        fwrite(row_start, 1, (size_t)game->width, stdout);
+        putchar('\n');
+    }
+
+    free(frame_buffer);
+}
+
+/* Prints real addresses so you can SEE the math. */
+static void print_xray(Game *game)
+{
+    char *cell_under_player = cell_at(game, game->player->x, game->player->y);
+
+    printf("\n---------> POINTER X-RAY <---------\n");
+
+    printf("map base            : %p\n", (void *)game->map);
+    printf("cell under player   : %p  (= base + %td)\n", (void *)cell_under_player, cell_under_player - game->map);
+    printf("  y*width + x       : %d*%d + %d = %d\n", game->player->y, game->width, game->player->x, game->player->y * game->width + game->player->x);
+    printf("sizeof(Entity)      : %zu bytes, player at %p\n", sizeof(Entity), (void *)game->player);
+    printf("ai_chase code addr  : %p\n", (void *)ai_chase);
+    printf("enemy list (head -> next -> ... -> NULL):\n");
+
+    for (Entity *enemy = game->enemies; enemy; enemy = enemy->next)
+    {
+        printf("  [%p] '%c' at (%d,%d) ai=%p next=%p\n",(void *)enemy, enemy->symbol, enemy->x, enemy->y, (void *)enemy->ai_behavior, (void *)enemy->next);
+    }
+    
+    printf("---------------------\n");
+            
+}
+
+static void free_all(Game *game)
+{
+    Entity *enemy = game->enemies;
+
+    while (enemy) 
+    {
+        Entity *next_enemy = enemy->next;
+        free(enemy);
+        enemy = next_enemy;
+    }
+
+    free(game->player);
+    free(game->map);
+}
+
 int main(void)
 {
     printf("Hello2!\n");
@@ -286,7 +350,13 @@ int main(void)
     free(symbol_table);
     free(ai_table);
 
+    char *input_line = malloc(INPUT_LINE_SIZE);
 
+    if (!input_line) return 1;
+
+
+
+    
     
     return 0;
 }
