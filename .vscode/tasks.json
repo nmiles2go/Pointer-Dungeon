@@ -9,10 +9,11 @@
                 "-Wall",
                 "-Wextra", 
                 "-g",
-		"-std=c17",
+                "-std=c17",
+                //"-fsanitize=address",
                 "${file}",
                 "-o",
-                "${fileDirname}\\${fileBasenameNoExtension}.exe"
+                "${workspaceFolder}\\PointerDungeon.exe"
             ],
             "options": {
                 "cwd": "${fileDirname}"
