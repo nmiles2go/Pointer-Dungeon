@@ -5,6 +5,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+
+
 #define PERCENT_SCALE       100   /* rand() % 100 gives a 0-99 roll */
 #define WALL_CHANCE_PCT      12   /* % of interior cells that become walls */
 #define START_SAFE_DIST       5   /* keep x + y below this free of random walls */
@@ -16,6 +18,9 @@
 #define ENEMY_TYPE_COUNT      3
 #define ENEMY_MIN_START_DIST 10
 #define INPUT_LINE_SIZE      32
+#define BENCH_RUNS         1000
+
+#define WORLD_SEED           42
 
 typedef struct Game Game;
 typedef struct Entity Entity;
@@ -23,7 +28,8 @@ typedef struct Entity Entity;
 // Utilizing Function pointers
 typedef void (*AIFn)(Game *, Entity *);
 
-struct Entity {
+struct Entity 
+{
     char symbol; 
     int16_t x, y; 
     AIFn ai_behavior;   /* pointer to function */
@@ -39,7 +45,8 @@ struct Entity {
 };
 
 
-struct Game {
+struct Game 
+{
     int16_t width, height;  
     int16_t gems_remaining;
     int16_t health; 
@@ -52,7 +59,7 @@ struct Game {
     Memory Layout of Game structure:
     
     [width][height][gems_remaining][health][turn_count][map][player][enemies]
-    ^                      
+    ^
     
     */ 
    
@@ -168,7 +175,8 @@ static void find_random_empty_cell(Game *game, const char *reachable, int16_t mi
 
     } while (*cell_at(game, candidate_x, candidate_y) != '.'                        || 
              *(reachable + (ptrdiff_t)candidate_y * game->width + candidate_x) == 0 || 
-              candidate_x + candidate_y < min_x_plus_y);
+              (candidate_x + candidate_y < min_x_plus_y)                            ||
+             *find_enemy_link(game, candidate_x, candidate_y) != NULL);
     
     *out_x = candidate_x;
     *out_y = candidate_y;
@@ -256,6 +264,8 @@ static void generate_world(Game *game)
 
 }
 
+
+
 static void render(Game *game)
 {
     size_t cell_count = (size_t)game->width * game->height;
@@ -327,7 +337,7 @@ static void free_all(Game *game)
 
 int main(void)
 {
-    srand(42);
+    srand(WORLD_SEED);
     
     Game game_state = { 0 };
     Game *game = &game_state;
