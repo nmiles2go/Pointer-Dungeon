@@ -81,6 +81,18 @@ static int16_t sign_of(int16_t value)
     return (value > 0) - (value < 0); 
 }
 
+static Entity **find_enemy_link(Game *game, int16_t x, int16_t y)
+{
+    Entity **link = &game->enemies;
+
+    while (*link && !((*link)->x == x && (*link)->y == y))
+    {
+        link = &(*link)->next;
+    }
+    
+    return link;
+}
+
 /* Moving Entities and checking whether the movement is valid.*/
 static bool try_move(Game *game, Entity *mover, int16_t delta_x, int16_t delta_y)
 {
@@ -88,6 +100,8 @@ static bool try_move(Game *game, Entity *mover, int16_t delta_x, int16_t delta_y
     int16_t new_y = delta_y + mover->y;
 
     if(*cell_at(game, new_x, new_y) == '#') return false;
+
+    if (mover != game->player && *find_enemy_link(game, new_x, new_y) != NULL) return false; 
 
     if(mover != game->player && new_x == game->player->x && new_y == game->player->y)
     {
@@ -137,17 +151,7 @@ static void ai_protect(Game *game, Entity *self)
     }
 }
 
-static Entity **find_enemy_link(Game *game, int16_t x, int16_t y)
-{
-    Entity **link = &game->enemies;
 
-    while (*link && !((*link)->x == x && (*link)->y == y))
-    {
-        link = &(*link)->next;
-    }
-    
-    return link;
-}
 
 static void kill_enemy_at(Game *game, int16_t x, int16_t y)
 {
@@ -253,7 +257,8 @@ static void generate_world(Game *game)
     game->gems_remaining = TOTAL_GEMS;
     for (int16_t gem_number = 0; gem_number < game->gems_remaining; gem_number++) 
     {
-        int16_t gem_x, gem_y;
+        int16_t gem_x;
+        int16_t gem_y;
         
         find_random_empty_cell(game, reachable, 0, &gem_x, &gem_y);
         
