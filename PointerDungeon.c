@@ -5,7 +5,29 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef _WIN32
+#include <windows.h> // TO USE ANSI Escape Sequences
+#endif
 
+#define LOW_HEALTH            2 
+
+/* ANSI escape sequences. \x1b is the ESC character, "[...m" selects a colour. */
+#define ANSI_RESET       "\x1b[0m"
+#define COLOR_WALL       "\x1b[34m"      /* blue */
+#define COLOR_FLOOR      "\x1b[90m"      /* bright black = dark grey */
+#define COLOR_GEM        "\x1b[93m"      /* bright yellow */
+#define COLOR_PLAYER     "\x1b[1;92m"    /* bold bright green */
+#define COLOR_CHASER     "\x1b[91m"      /* bright red */
+#define COLOR_WANDERER   "\x1b[95m"      /* bright magenta */
+#define COLOR_PROTECTOR  "\x1b[96m"      /* bright cyan */
+#define COLOR_GOOD       "\x1b[92m"      /* bright green */
+#define COLOR_DANGER     "\x1b[91m"      /* bright red */
+#define VIEW_RADIUS           5   /* How far the player can see, in cells. */
+#define WALL_BLOCK       "\x1b[44m"      /* blue BACKGROUND: a space on it looks like a solid block */
+
+#ifndef ENABLE_VIRTUAL_TERMINAL_PROCESSING
+#define ENABLE_VIRTUAL_TERMINAL_PROCESSING 0x0004   /* older MinGW headers may lack it */
+#endif
 
 #define PERCENT_SCALE       100   /* rand() % 100 gives a 0-99 roll */
 #define WALL_CHANCE_PCT      12   /* % of interior cells that become walls */
@@ -269,7 +291,44 @@ static void generate_world(Game *game)
 
 }
 
+/* Turns on ANSI colour handling in the Windows console. Other systems need nothing. */
+static void enable_ansi(void)
+{
+#ifdef _WIN32
+    HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+    if (out == INVALID_HANDLE_VALUE) return;
 
+    DWORD mode = 0;
+    if (!GetConsoleMode(out, &mode)) return;
+
+    SetConsoleMode(out, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
+#endif
+}
+
+static const char *color_for(char symbol)
+{
+    switch (symbol)
+    {
+        case '#': return COLOR_WALL;
+        case '.': return COLOR_FLOOR;
+        case '$': return COLOR_GEM;
+        case '@': return COLOR_PLAYER;
+        case 'C': return COLOR_CHASER;
+        case 'W': return COLOR_WANDERER;
+        case 'P': return COLOR_PROTECTOR;
+        default:  return ANSI_RESET;
+    }
+}
+
+/* True if cell (x, y) is inside a circle of VIEW_RADIUS around the player.
+ * Squared distances are compared, so no square root is needed. */
+static bool is_visible(Game *game, int x, int y)
+{
+    int dx = x - game->player->x;
+    int dy = y - game->player->y;
+
+    return dx * dx + dy * dy <= VIEW_RADIUS * VIEW_RADIUS;
+}
 
 static void render(Game *game)
 {
@@ -291,12 +350,35 @@ static void render(Game *game)
         *(frame_buffer + (ptrdiff_t)game->player->y * game->width + game->player->x) = game->player->symbol;
     }
     
-    printf("\nHP:%d  Gems left:%d  Turn:%d\n", game->health, game->gems_remaining, game->turn_count);
+    const char *health_color = (game->health <= LOW_HEALTH) ? COLOR_DANGER : COLOR_GOOD;
+
+    printf("\nHP:%s%d" ANSI_RESET "  Gems left:" COLOR_GEM "%d" ANSI_RESET "  Turn:%d\n", health_color, game->health, game->gems_remaining, game->turn_count);
+    
 
     for (const char *row_start = frame_buffer, *buffer_end = frame_buffer + cell_count; row_start < buffer_end; row_start += game->width) 
     {
-        fwrite(row_start, 1, (size_t)game->width, stdout);
-        putchar('\n');
+         for (const char *cell = row_start, *row_end = row_start + game->width; cell < row_end; cell++)
+        {
+                        ptrdiff_t offset = cell - frame_buffer;
+            int x = (int)(offset % game->width);
+            int y = (int)(offset / game->width);
+
+            if (!is_visible(game, x, y))
+            {
+                putchar(' ');                                  /* fog */
+            }
+            else if (*cell == '#')
+            {
+                fputs(WALL_BLOCK " " ANSI_RESET, stdout);      /* solid wall */
+            }
+            else
+            {
+                fputs(color_for(*cell), stdout);
+                putchar(*cell);
+            }
+        }
+
+        fputs(ANSI_RESET "\n", stdout);
     }
 
     free(frame_buffer);
@@ -342,6 +424,7 @@ static void free_all(Game *game)
 
 int main(void)
 {
+    enable_ansi();
     srand(WORLD_SEED);
     
     Game game_state = { 0 };
@@ -446,7 +529,7 @@ int main(void)
 
     if (game->gems_remaining == 0) 
     {
-        printf("\nYou collected every gem. You win!\n");
+        printf(COLOR_GOOD "\nYou collected every gem. You win!\n" ANSI_RESET);
     } 
     else if (game->health <= 0) 
     {
